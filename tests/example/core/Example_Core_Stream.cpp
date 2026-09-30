@@ -53,12 +53,14 @@ struct PlayerData
     }
 
     // Serialization support
-    void Serialize(LLBC_Stream &stream) const
+    bool Serialize(LLBC_Stream &stream) const
     {
         stream << playerId
                << playerName
                << level
                << sex;
+
+        return true;
     }
 
     // Deserialization support

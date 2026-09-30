@@ -35,14 +35,14 @@ namespace
         int a = 0;
         int b = 0;
 
-        void Serialize(LLBC_Stream &s) const
+        bool Serialize(LLBC_Stream &s) const
         {
-            s << a << b;
+            return s.BatchWrite(a, b);
         }
 
         bool DeSerialize(LLBC_Stream &s)
         {
-            return s.Read(a) && s.Read(b);
+            return s.BatchRead(a, b);
         }
     };
 
@@ -52,9 +52,9 @@ namespace
         int a = 0;
         int b = 0;
 
-        void Ser(LLBC_Stream &s) const
+        bool Ser(LLBC_Stream &s) const
         {
-            s << a << b;
+            return s.BatchWrite(a, b);
         }
 
         bool DeSer(LLBC_Stream &s)
@@ -69,9 +69,9 @@ namespace
         int a = 0;
         int b = 0;
 
-        void serialize(LLBC_Stream &s) const
+        bool serialize(LLBC_Stream &s) const
         {
-            s << a << b;
+            return s.BatchWrite(a, b);
         }
 
         bool deserialize(LLBC_Stream &s)
@@ -86,9 +86,9 @@ namespace
         int a = 0;
         int b = 0;
 
-        void ser(LLBC_Stream &s) const
+        bool ser(LLBC_Stream &s) const
         {
-            s << a << b;
+            return s.BatchWrite(a, b);
         }
 
         bool deser(LLBC_Stream &s)
@@ -115,12 +115,23 @@ namespace
     {
         int a = 0;
 
-        void Serialize(LLBC_Stream &s) const
+        bool Serialize(LLBC_Stream &s) const
         {
-            s << a;
+            return s.Write(a);
         }
 
         bool DeSerialize(LLBC_Stream &)
+        {
+            return false;
+        }
+    };
+
+    // Type with Serialize returning false - always fails.
+    struct FailSer
+    {
+        int a = 0;
+
+        bool Serialize(LLBC_Stream &) const
         {
             return false;
         }
@@ -760,7 +771,7 @@ TEST(StreamTest, WriteReadBuffer)
 {
     LLBC_Stream stream(16);
     const char src[] = "abcdefg";
-    stream.Write(src, sizeof(src));
+    ASSERT_TRUE(stream.Write(src, sizeof(src)));
     ASSERT_EQ(stream.GetWritePos(), sizeof(src));
 
     char dst[sizeof(src)] = {0};
@@ -772,14 +783,85 @@ TEST(StreamTest, WriteReadBuffer)
 TEST(StreamTest, WriteInvalidArgs)
 {
     LLBC_Stream stream(16);
-    // Write nullptr: no-op.
-    stream.Write(nullptr, 4);
+    // Write nullptr: failed and no write position change.
+    ASSERT_FALSE(stream.Write(nullptr, 4));
     ASSERT_EQ(stream.GetWritePos(), 0lu);
 
-    // Write size=0: no-op.
+    // Write size=0: failed and no write position change.
     char buf[4] = {1, 2, 3, 4};
-    stream.Write(buf, 0);
+    ASSERT_FALSE(stream.Write(buf, 0));
     ASSERT_EQ(stream.GetWritePos(), 0lu);
+}
+
+TEST(StreamTest, WriteReturnTrueForSupportedTypes)
+{
+    LLBC_Stream stream(256);
+
+    const sint32 intVal = 10086;
+    const LLBC_String strVal = "hello llbc";
+    const char arrVal[] = "char array";
+    const uint8 bytes[] = {1, 2, 3, 4};
+    const std::vector<int> vecVal = {1, 2, 3};
+    const std::map<int, int> mapVal = {{1, 10}, {2, 20}};
+    const std::array<int, 3> stdArrVal = {4, 5, 6};
+    const std::tuple<int, LLBC_String> tupleVal = {7, "tuple"};
+    const std::pair<int, LLBC_String> pairVal = {8, "pair"};
+    const UCCTypeA objVal{9, 10};
+
+    ASSERT_TRUE(stream.Write(intVal));
+    ASSERT_TRUE(stream.Write(strVal));
+    ASSERT_TRUE(stream.Write(arrVal));
+    ASSERT_TRUE(stream.Write(bytes));
+    ASSERT_TRUE(stream.Write(vecVal));
+    ASSERT_TRUE(stream.Write(mapVal));
+    ASSERT_TRUE(stream.Write(stdArrVal));
+    ASSERT_TRUE(stream.Write(tupleVal));
+    ASSERT_TRUE(stream.Write(pairVal));
+    ASSERT_TRUE(stream.Write(objVal));
+    ASSERT_GT(stream.GetWritePos(), 0lu);
+}
+
+TEST(StreamTest, WriteReturnFalseWhenAttachedStreamCannotExpand)
+{
+    char buf[sizeof(sint32)] = {0};
+    LLBC_Stream stream(buf, sizeof(buf), true);
+    ASSERT_TRUE(stream.SetWritePos(0));
+
+    ASSERT_TRUE(stream.Write(sint32(1)));
+    ASSERT_EQ(stream.GetWritePos(), sizeof(sint32));
+
+    const size_t oldWPos = stream.GetWritePos();
+    ASSERT_FALSE(stream.Write(sint32(2)));
+    ASSERT_EQ(stream.GetWritePos(), oldWPos);
+}
+
+TEST(StreamTest, WriteCustomSerializeReturnFalse)
+{
+    LLBC_Stream stream(16);
+    FailSer v{7};
+
+    ASSERT_FALSE(stream.Write(v));
+    ASSERT_EQ(stream.GetWritePos(), 0lu);
+}
+
+TEST(StreamTest, BatchWriteReturnFalseWhenAnyWriteFails)
+{
+    char buf[sizeof(sint32)] = {0};
+    LLBC_Stream stream(buf, sizeof(buf), true);
+    ASSERT_TRUE(stream.SetWritePos(0));
+
+    ASSERT_FALSE(stream.BatchWrite(sint32(1), sint32(2)));
+    ASSERT_EQ(stream.GetWritePos(), sizeof(sint32));
+}
+
+TEST(StreamTest, BatchWriteReturnFalseWhenCustomSerializeFails)
+{
+    LLBC_Stream stream(16);
+    const sint32 prefix = 123;
+    const FailSer fail{7};
+
+    ASSERT_FALSE(stream.BatchWrite(prefix, fail, sint32(456)));
+    ASSERT_EQ(stream.GetWritePos(), sizeof(prefix));
 }
 
 TEST(StreamTest, ReadInvalidArgs)
@@ -966,7 +1048,7 @@ TEST(StreamTest, EmptyStringRoundtrip)
 {
     LLBC_Stream stream(16);
     const std::string s;
-    stream << s;
+    ASSERT_TRUE(stream.Write(s));
     // Length prefix (uint32) is written, no payload.
     ASSERT_EQ(stream.GetWritePos(), sizeof(uint32));
 
@@ -1003,7 +1085,7 @@ TEST(StreamTest, WriteCStringLiteral)
 {
     LLBC_Stream stream(64);
     const char *literal = "hello";
-    stream.Write(literal);
+    ASSERT_TRUE(stream.Write(literal));
 
     std::string sR;
     ASSERT_TRUE(stream.Read(sR));
@@ -1014,7 +1096,7 @@ TEST(StreamTest, WriteNullCStringPointer)
 {
     LLBC_Stream stream(16);
     const char *ptr = nullptr;
-    stream.Write(ptr);
+    ASSERT_TRUE(stream.Write(ptr));
     ASSERT_EQ(stream.GetWritePos(), sizeof(uint32));
 
     std::string sR = "not-empty";
@@ -1428,7 +1510,7 @@ TEST(StreamTest, BatchWriteReadMixedTypes)
     const std::vector<int> vec = {10, 20, 30};
     const UCCTypeA obj{111, 222};
 
-    stream.BatchWrite(i1, i2, d, s, vec, obj);
+    ASSERT_TRUE(stream.BatchWrite(i1, i2, d, s, vec, obj));
 
     sint32 i1R = 0, i2R = 0;
     double dR = 0.0;
@@ -1455,7 +1537,7 @@ TEST(StreamTest, BatchWriteReadSingleArg)
     LLBC_Stream stream(32);
 
     const int v = 12345;
-    stream.BatchWrite(v);
+    ASSERT_TRUE(stream.BatchWrite(v));
     ASSERT_EQ(stream.GetWritePos(), sizeof(int));
 
     int vR = 0;
@@ -1468,7 +1550,7 @@ TEST(StreamTest, BatchWriteReadNoArgs)
     // Zero-arg fold: BatchWrite is a no-op, BatchRead returns true (empty conjunction).
     LLBC_Stream stream(16);
 
-    stream.BatchWrite();
+    ASSERT_TRUE(stream.BatchWrite());
     ASSERT_EQ(stream.GetWritePos(), 0lu);
 
     ASSERT_TRUE(stream.BatchRead());
@@ -1485,7 +1567,7 @@ TEST(StreamTest, BatchWriteEqualsSequentialWrite)
     const double d = 2.71828;
     const LLBC_String s = "same-bytes";
 
-    a.BatchWrite(i, d, s);
+    ASSERT_TRUE(a.BatchWrite(i, d, s));
     b << i << d << s;
 
     ASSERT_EQ(a.GetWritePos(), b.GetWritePos());
@@ -1541,7 +1623,7 @@ TEST(StreamTest, BatchReadWriteWithEndian)
         const uint16 v2 = 0xABCDu;
         const uint64 v3 = 0x0102030405060708ULL;
 
-        stream.BatchWrite(v1, v2, v3);
+        ASSERT_TRUE(stream.BatchWrite(v1, v2, v3));
 
         uint32 v1R = 0;
         uint16 v2R = 0;
@@ -1585,7 +1667,7 @@ TEST(StreamTest, BatchMacrosRoundtrip)
     const LLBC_String sV = "macro";
     const double dV = 1.25;
 
-    LLBC_STREAM_BEGIN_WRITE(stream);
+    LLBC_STREAM_BEGIN_WRITE(stream, false);
     LLBC_STREAM_BATCH_WRITE(iV, sV, dV);
     LLBC_STREAM_END_WRITE();
 

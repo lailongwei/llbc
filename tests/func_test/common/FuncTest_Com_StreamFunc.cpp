@@ -33,6 +33,7 @@ int FuncTest_Com_StreamFunc::Run(int argc, char *argv[])
     LLBC_ErrorAndReturnIf(SkipRWTest() != LLBC_OK, LLBC_FAILED);
     LLBC_ErrorAndReturnIf(ReadableSizeTest() != LLBC_OK, LLBC_FAILED);
     LLBC_ErrorAndReturnIf(WritableSizeTest() != LLBC_OK, LLBC_FAILED);
+    LLBC_ErrorAndReturnIf(WriteReturnValueTest() != LLBC_OK, LLBC_FAILED);
     LLBC_ErrorAndReturnIf(GetBufTest() != LLBC_OK, LLBC_FAILED);
     LLBC_ErrorAndReturnIf(BufOpTest() != LLBC_OK, LLBC_FAILED);
     LLBC_ErrorAndReturnIf(NumericSerTest() != LLBC_OK, LLBC_FAILED);
@@ -565,6 +566,70 @@ int FuncTest_Com_StreamFunc::WritableSizeTest()
     return LLBC_OK;
 }
 
+int FuncTest_Com_StreamFunc::WriteReturnValueTest()
+{
+    LLBC_PrintLn("Write return value test:");
+
+    // Success path: raw buffer, arithmetic, string and STL container writes should return true.
+    LLBC_Stream stream;
+    const sint32 intVal = 10086;
+    const char rawBuf[] = "raw buffer";
+    const LLBC_String strVal = "hello llbc";
+    const std::vector<int> vecVal = {1, 2, 3};
+    const std::pair<int, LLBC_String> pairVal(4, "pair");
+
+    const bool intWriteRet = stream.Write(intVal);
+    const bool rawWriteRet = stream.Write(rawBuf, sizeof(rawBuf));
+    const bool strWriteRet = stream.Write(strVal);
+    const bool vecWriteRet = stream.Write(vecVal);
+    const bool pairWriteRet = stream.Write(pairVal);
+    LLBC_PrintLn("- Success writes, int:%s, raw:%s, str:%s, vec:%s, pair:%s, stream:%s",
+                 intWriteRet ? "true" : "false",
+                 rawWriteRet ? "true" : "false",
+                 strWriteRet ? "true" : "false",
+                 vecWriteRet ? "true" : "false",
+                 pairWriteRet ? "true" : "false",
+                 stream.ToString().c_str());
+    LLBC_ErrorAndReturnIf(!intWriteRet || !rawWriteRet || !strWriteRet || !vecWriteRet || !pairWriteRet,
+                          LLBC_FAILED);
+
+    // Invalid raw buffer args should return false and keep write position unchanged.
+    const size_t oldWPos = stream.GetWritePos();
+    const bool nullWriteRet = stream.Write(nullptr, 1);
+    const bool zeroSizeWriteRet = stream.Write(rawBuf, 0);
+    LLBC_PrintLn("- Invalid raw writes, nullptr:%s, zeroSize:%s, stream:%s",
+                 nullWriteRet ? "true" : "false",
+                 zeroSizeWriteRet ? "true" : "false",
+                 stream.ToString().c_str());
+    LLBC_ErrorAndReturnIf(nullWriteRet || zeroSizeWriteRet || stream.GetWritePos() != oldWPos,
+                          LLBC_FAILED);
+
+    // Attached stream cannot expand, so the second write should return false.
+    char attachedBuf[sizeof(sint32)] = {0};
+    LLBC_Stream attachedStream(attachedBuf, sizeof(attachedBuf), true);
+    attachedStream.SetWritePos(0);
+    const bool firstAttachWriteRet = attachedStream.Write(sint32(1));
+    const size_t attachWPos = attachedStream.GetWritePos();
+    const bool secondAttachWriteRet = attachedStream.Write(sint32(2));
+    LLBC_PrintLn("- Attached stream writes, first:%s, second:%s, stream:%s",
+                 firstAttachWriteRet ? "true" : "false",
+                 secondAttachWriteRet ? "true" : "false",
+                 attachedStream.ToString().c_str());
+    LLBC_ErrorAndReturnIf(!firstAttachWriteRet || secondAttachWriteRet || attachedStream.GetWritePos() != attachWPos,
+                          LLBC_FAILED);
+
+    // BatchWrite should also propagate failed write result.
+    char batchBuf[sizeof(sint32)] = {0};
+    LLBC_Stream batchStream(batchBuf, sizeof(batchBuf), true);
+    batchStream.SetWritePos(0);
+    const bool batchWriteRet = batchStream.BatchWrite(sint32(1), sint32(2));
+    LLBC_PrintLn("- BatchWrite result:%s, stream:%s",
+                 batchWriteRet ? "true" : "false", batchStream.ToString().c_str());
+    LLBC_ErrorAndReturnIf(batchWriteRet || batchStream.GetWritePos() != sizeof(sint32), LLBC_FAILED);
+
+    return LLBC_OK;
+}
+
 int FuncTest_Com_StreamFunc::GetBufTest()
 {
     LLBC_PrintLn("GetBuf test:");
@@ -1024,10 +1089,12 @@ int FuncTest_Com_StreamFunc::SerializableObjSerTest()
         bool deserCalled = false;
 
     protected:
-        void _Ser(LLBC_Stream &s) const
+        bool _Ser(LLBC_Stream &s) const
         {
             serCalled = true;
-            s << intVal << dblVal << strVal;
+            LLBC_STREAM_BEGIN_WRITE(s, false);
+            LLBC_STREAM_BATCH_WRITE(intVal, dblVal, strVal);
+            LLBC_STREAM_END_WRITE_RET(true);
         }
 
         bool _Deser(LLBC_Stream &s)
@@ -1050,9 +1117,9 @@ int FuncTest_Com_StreamFunc::SerializableObjSerTest()
                     this->strVal = strVal; \
                 } \
                  \
-                void serMeth(LLBC_Stream &s) const { \
+                bool serMeth(LLBC_Stream &s) const { \
                     LLBC_PrintLn(" - " #clsName "::%s Called", __FUNCTION__); \
-                    _Ser(s); \
+                    return _Ser(s); \
                 } \
                  \
                 bool deserMeth(LLBC_Stream &s) { \
@@ -1081,14 +1148,14 @@ int FuncTest_Com_StreamFunc::SerializableObjSerTest()
 
     // Ser/Deser.
     __SERIALIZABLE_TEST_CODE_GEN(SerCls, Ser, Deser);
-    // Ser/DeSer.
-    __SERIALIZABLE_TEST_CODE_GEN(SerCls, Ser, DeSer);
+    // Ser/deser.
+    __SERIALIZABLE_TEST_CODE_GEN(SerCls, Ser, deser);
     // ser/deser.
     __SERIALIZABLE_TEST_CODE_GEN(SerCls, ser, deser);
     // Serialize/Deserialize.
     __SERIALIZABLE_TEST_CODE_GEN(SerCls, Serialize, Deserialize);
-    // Serialize/DeSerialize.
-    __SERIALIZABLE_TEST_CODE_GEN(SerCls, Serialize, DeSerialize);
+    // serialize/DeSerialize.
+    __SERIALIZABLE_TEST_CODE_GEN(SerCls, serialize, DeSerialize);
     // serialize/deserialize.
     __SERIALIZABLE_TEST_CODE_GEN(SerCls, serialize, deserialize);
 
