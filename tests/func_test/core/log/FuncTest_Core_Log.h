@@ -42,6 +42,14 @@ private:
     int DoLoggerMgrReloadTest();
     void DoLogColorFilterTest();
     void DoLogTraceEnableLevelTest();
+    int DoLogControlTest();
+    bool EmitAndCheckSuppressed(LLBC_Logger *logger,
+                                int level,
+                                const char *file,
+                                int line,
+                                const char *func,
+                                const char *msg,
+                                size_t expectedHits);
 
     void DoLogTraceTest();
     template <typename _KeyTy, typename _ContentTy>
