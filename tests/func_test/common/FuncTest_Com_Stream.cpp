@@ -80,25 +80,32 @@ struct SerializableCls
 
     std::vector<std::list<std::map<sint32, LLBC_String>>> complexVal;
 
-    void Serialize(LLBC_Stream &stream) const
+    bool Serialize(LLBC_Stream &stream) const
     {
-        stream << bVal
-            << intVal
+        LLBC_STREAM_BEGIN_WRITE(stream, false);
 
-            << str
-            << strs
+        LLBC_STREAM_WRITE(bVal);
+        LLBC_STREAM_WRITE(bVal);
+        LLBC_STREAM_WRITE(intVal);
 
-            << int32Vec
-            << int32List
-            << int32Set
-            << int32USet
-            << int32ToStrMap
-            << int32ToStrUMap
+        LLBC_STREAM_WRITE(str);
+        LLBC_STREAM_WRITE(strs);
 
-            << arr
-            << pa
+        LLBC_STREAM_WRITE(int32Vec);
+        LLBC_STREAM_WRITE(int32List);
+        LLBC_STREAM_WRITE(int32Set);
+        LLBC_STREAM_WRITE(int32USet);
+        LLBC_STREAM_WRITE(int32ToStrMap);
+        LLBC_STREAM_WRITE(int32ToStrUMap);
 
-            << complexVal;
+        LLBC_STREAM_WRITE(arr);
+        LLBC_STREAM_WRITE(pa);
+
+        LLBC_STREAM_WRITE(complexVal);
+
+        LLBC_STREAM_END_WRITE();
+
+        return true;
     }
 
     bool Deserialize(LLBC_Stream &stream)
@@ -208,9 +215,9 @@ struct MovableCls
         return *this;
     }
 
-    void Serialize(LLBC_Stream &stream) const
+    bool Serialize(LLBC_Stream &stream) const
     {
-        stream << intVal << strVal;
+        return stream.BatchWrite(intVal, strVal);
     }
 
     bool Deserialize(LLBC_Stream &stream)
@@ -238,6 +245,7 @@ int FuncTest_Com_Stream::Run(int argc, char *argv[])
     LLBC_ReturnIf(NonTrivialClsSerTest() != LLBC_OK, LLBC_FAILED);
     LLBC_ReturnIf(SerializableClsSerTest() != LLBC_OK, LLBC_FAILED);
     LLBC_ReturnIf(MovableReadTest() != LLBC_OK, LLBC_FAILED);
+    LLBC_ReturnIf(WriteReturnValueTest() != LLBC_OK, LLBC_FAILED);
     LLBC_ReturnIf(EndianThreadSpecObjPoolTest() != LLBC_OK, LLBC_FAILED);
     LLBC_ReturnIf(BatchReadAndWriteTest() != LLBC_OK, LLBC_FAILED);
 
@@ -765,6 +773,68 @@ int FuncTest_Com_Stream::MovableReadTest()
     return LLBC_OK;
 }
 
+int FuncTest_Com_Stream::WriteReturnValueTest()
+{
+    LLBC_PrintLn("Write return value test:");
+
+    LLBC_Stream stream;
+    const sint32 intVal = 10086;
+    const char rawBuf[] = "raw buffer";
+    const LLBC_String strVal = "hello llbc";
+    const std::vector<int> vecVal = {1, 2, 3};
+    const std::pair<int, LLBC_String> pairVal(4, "pair");
+
+    const bool intWriteRet = stream.Write(intVal);
+    const bool rawWriteRet = stream.Write(rawBuf, sizeof(rawBuf));
+    const bool strWriteRet = stream.Write(strVal);
+    const bool emptyStrWriteRet = stream.Write(LLBC_String());
+    const bool vecWriteRet = stream.Write(vecVal);
+    const bool pairWriteRet = stream.Write(pairVal);
+    LLBC_PrintLn("- Success writes, int:%s, raw:%s, str:%s, emptyStr:%s, vec:%s, pair:%s, stream:%s",
+                 intWriteRet ? "true" : "false",
+                 rawWriteRet ? "true" : "false",
+                 strWriteRet ? "true" : "false",
+                 emptyStrWriteRet ? "true" : "false",
+                 vecWriteRet ? "true" : "false",
+                 pairWriteRet ? "true" : "false",
+                 stream.ToString().c_str());
+    LLBC_ReturnIf(!intWriteRet || !rawWriteRet || !strWriteRet || !emptyStrWriteRet || !vecWriteRet || !pairWriteRet,
+                  LLBC_FAILED);
+
+    const size_t oldWPos = stream.GetWritePos();
+    const bool nullWriteRet = stream.Write(nullptr, 1);
+    const bool zeroSizeWriteRet = stream.Write(rawBuf, 0);
+    LLBC_PrintLn("- Invalid raw writes, nullptr:%s, zeroSize:%s, stream:%s",
+                 nullWriteRet ? "true" : "false",
+                 zeroSizeWriteRet ? "true" : "false",
+                 stream.ToString().c_str());
+    LLBC_ReturnIf(nullWriteRet || zeroSizeWriteRet || stream.GetWritePos() != oldWPos,
+                  LLBC_FAILED);
+
+    char attachedBuf[sizeof(sint32)] = {0};
+    LLBC_Stream attachedStream(attachedBuf, sizeof(attachedBuf), true);
+    attachedStream.SetWritePos(0);
+    const bool firstAttachWriteRet = attachedStream.Write(sint32(1));
+    const size_t attachWPos = attachedStream.GetWritePos();
+    const bool secondAttachWriteRet = attachedStream.Write(sint32(2));
+    LLBC_PrintLn("- Attached stream writes, first:%s, second:%s, stream:%s",
+                 firstAttachWriteRet ? "true" : "false",
+                 secondAttachWriteRet ? "true" : "false",
+                 attachedStream.ToString().c_str());
+    LLBC_ReturnIf(!firstAttachWriteRet || secondAttachWriteRet || attachedStream.GetWritePos() != attachWPos,
+                  LLBC_FAILED);
+
+    char batchBuf[sizeof(sint32)] = {0};
+    LLBC_Stream batchStream(batchBuf, sizeof(batchBuf), true);
+    batchStream.SetWritePos(0);
+    const bool batchWriteRet = batchStream.BatchWrite(sint32(1), sint32(2));
+    LLBC_PrintLn("- BatchWrite result:%s, stream:%s",
+                 batchWriteRet ? "true" : "false", batchStream.ToString().c_str());
+    LLBC_ReturnIf(batchWriteRet || batchStream.GetWritePos() != sizeof(sint32), LLBC_FAILED);
+
+    return LLBC_OK;
+}
+
 int FuncTest_Com_Stream::EndianThreadSpecObjPoolTest()
 {
     // Stream obj pool test: reallocate stream obj and check whether the endian field of the stream is reset.
@@ -809,7 +879,7 @@ int FuncTest_Com_Stream::BatchReadAndWriteTest()
     LLBC_String str1 = "str1";
     LLBC_String str2 = "str2";
 
-    LLBC_STREAM_BEGIN_WRITE(stream);
+    LLBC_STREAM_BEGIN_WRITE(stream, LLBC_FAILED);
     LLBC_STREAM_BATCH_WRITE(intVal1, intVal2, str1, str2);
     LLBC_STREAM_END_WRITE();
 

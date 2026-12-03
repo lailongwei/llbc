@@ -43,6 +43,7 @@ private:
     int NonTrivialClsSerTest();
     int SerializableClsSerTest();
     int MovableReadTest();
+    int WriteReturnValueTest();
     int EndianThreadSpecObjPoolTest();
     int BatchReadAndWriteTest();
 

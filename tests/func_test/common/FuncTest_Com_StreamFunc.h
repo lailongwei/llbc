@@ -38,6 +38,7 @@ private:
     int SkipRWTest();
     int ReadableSizeTest();
     int WritableSizeTest();
+    int WriteReturnValueTest();
     int GetBufTest();
     int BufOpTest();
     int NumericSerTest();

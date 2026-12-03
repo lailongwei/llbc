@@ -221,33 +221,41 @@ size_t LLBC_Variant::Capacity() const noexcept
     return 0;
 }
 
-void LLBC_Variant::Serialize(LLBC_Stream &stream) const
+bool LLBC_Variant::Serialize(LLBC_Stream &stream) const
 {
-    stream.Write(_type);
+    if (!stream.Write(_type))
+        return false;
 
     if (IsRaw())
     {
-        stream.Write(_data.ui64());
+        if (UNLIKELY(!stream.Write(_data.ui64())))
+            return false;
     }
     else if (Is<Str>())
     {
-        stream.Write(_data.str());
+        if (UNLIKELY(!stream.Write(_data.str())))
+            return false;
     }
     else if (Is<Seq>())
     {
-        stream.Write(static_cast<uint32>(_data.seq().size()));
-        for (auto &item : _data.seq())
-            stream.Write(item);
+        if (UNLIKELY(!stream.Write(static_cast<uint32>(_data.seq().size()))))
+            return false;
+        for (auto& item : _data.seq())
+            if (UNLIKELY(!stream.Write(item)))
+                return false;
     }
     else if (Is<Dict>())
     {
-        stream.Write(static_cast<uint32>(_data.dict().size()));
+        if (UNLIKELY(!stream.Write(static_cast<uint32>(_data.dict().size()))))
+            return false;
         for (auto &[key, value] : _data.dict())
         {
-            stream.Write(key);
-            stream.Write(value);
+            if (UNLIKELY(!stream.BatchWrite(key, value)))
+                return false;
         }
     }
+
+    return true;
 }
 
 bool LLBC_Variant::Deserialize(LLBC_Stream &stream)
