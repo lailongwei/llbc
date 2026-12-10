@@ -22,6 +22,10 @@
 #include <llbc.h>
 using namespace llbc;
 
+#if LLBC_TARGET_PLATFORM_NON_WIN32
+#include <signal.h>
+#endif
+
 #include <gtest/gtest.h>
 
 // Coverage targets exercised by this test (collected by tools/coverage/run_unit_test_coverage.sh):
@@ -117,5 +121,39 @@ TEST(CrashTest, InvalidPtrWrite)
         std::cout << *invalidPtr4Write << std::endl;
     }, ".*");
 }
+
+#if LLBC_TARGET_PLATFORM_NON_WIN32
+// Verify SIGBUS is included in crash signals, rejected by normal signal APIs,
+// and hooked/unhooked by LLBC_EnableCrashHandle()/LLBC_DisableCrashHandle().
+TEST(CrashTest, SigBusInCrashSignals)
+{
+    static constexpr int crashSigs[] = LLBC_CFG_OS_CRASH_SIGNALS;
+    EXPECT_NE(std::find(std::begin(crashSigs), std::end(crashSigs), SIGBUS), std::end(crashSigs));
+
+    auto dummyHandler = [](int, int, int) {};
+    EXPECT_EQ(LLBC_SetSignalHandler(SIGBUS, dummyHandler), LLBC_FAILED);
+    EXPECT_EQ(LLBC_GetLastError(), LLBC_ERROR_NOT_ALLOW);
+    EXPECT_EQ(LLBC_GetSignalHandler(SIGBUS), nullptr);
+    EXPECT_EQ(LLBC_GetLastError(), LLBC_ERROR_NOT_ALLOW);
+
+    ASSERT_EQ(LLBC_EnableCrashHandle(), LLBC_OK);
+    LLBC_Defer(LLBC_DisableCrashHandle());
+
+    struct sigaction busSa;
+    struct sigaction segvSa;
+    ASSERT_EQ(sigaction(SIGBUS, nullptr, &busSa), 0);
+    ASSERT_EQ(sigaction(SIGSEGV, nullptr, &segvSa), 0);
+    EXPECT_NE(busSa.sa_handler, SIG_DFL);
+    EXPECT_NE(busSa.sa_handler, SIG_IGN);
+    EXPECT_EQ(busSa.sa_handler, segvSa.sa_handler);
+    #if LLBC_CFG_OS_USE_ALT_STACK_FOR_CRASH_SIGNAL
+    EXPECT_NE(busSa.sa_flags & SA_ONSTACK, 0);
+    #endif
+
+    LLBC_DisableCrashHandle();
+    ASSERT_EQ(sigaction(SIGBUS, nullptr, &busSa), 0);
+    EXPECT_EQ(busSa.sa_handler, SIG_DFL);
+}
+#endif // LLBC_TARGET_PLATFORM_NON_WIN32
 
 #endif // LLBC_SUPPORT_HANDLE_CRASH
