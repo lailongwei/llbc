@@ -41,7 +41,11 @@
 // Determine max capture frames count when enabled OS/Symbol functions.
 #define LLBC_CFG_OS_SYMBOL_MAX_CAPTURE_FRAMES               100
 // Determine crash signal set.
-#define LLBC_CFG_OS_CRASH_SIGNALS                           {SIGSEGV, SIGABRT, SIGFPE, SIGILL}
+#if LLBC_TARGET_PLATFORM_WIN32
+ #define LLBC_CFG_OS_CRASH_SIGNALS                          {SIGSEGV, SIGABRT, SIGFPE, SIGILL}
+#else // Non-Win32
+ #define LLBC_CFG_OS_CRASH_SIGNALS                          {SIGSEGV, SIGABRT, SIGFPE, SIGILL, SIGBUS}
+#endif // Win32
 #if LLBC_TARGET_PLATFORM_NON_WIN32
  // [Non-Win32 only] Use alternative stack for crash signal, default is true.
  #define LLBC_CFG_OS_USE_ALT_STACK_FOR_CRASH_SIGNAL         true
