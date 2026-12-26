@@ -363,6 +363,17 @@ LLBC_Time LLBC_Time::FromTimeStr(const char *timeStr,
     if (UNLIKELY(!timeStr || timeStrLen == 0))
         return utcBegin;
 
+    // Temporary workaround for NBSP (no-break space, UTF-8 encoding: 0xC2A0, Unicode code point U+00A0).
+    thread_local LLBC_String nbspReplacedStr;
+    if (UNLIKELY(strstr(timeStr, u8"\u00A0")))
+    {
+        nbspReplacedStr.assign(timeStr, timeStrLen);
+        nbspReplacedStr.findreplace(u8"\u00A0", " ");
+
+        timeStr = nbspReplacedStr.c_str();
+        timeStrLen = nbspReplacedStr.length();
+    }
+
     // Remove leading whitespace characters.
     const char *originTimeStr = timeStr;
     while (*timeStr != '\0')

@@ -44,6 +44,7 @@ private:
     void GetIntervalToTest();
     void CrossTimePeriodTest();
     void WeekTest();
+    void NBSPReplaceTest();
 
     void PrintTimeStruct(const LLBC_TimeStruct &ts);
     void PrintCLibTimeStruct(const struct tm &ts);

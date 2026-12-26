@@ -79,6 +79,17 @@ LLBC_TimeSpan::LLBC_TimeSpan(const char *spanStr,
     if (UNLIKELY(!spanStr || spanStrLen == 0))
         return;
 
+    // Temporary workaround for NBSP (no-break space, UTF-8 encoding: 0xC2A0, Unicode code point U+00A0).
+    thread_local LLBC_String nbspReplacedStr;
+    if (UNLIKELY(strstr(spanStr, u8"\u00A0")))
+    {
+        nbspReplacedStr.assign(spanStr, spanStrLen);
+        nbspReplacedStr.findreplace(u8"\u00A0", " ");
+
+        spanStr = nbspReplacedStr.c_str();
+        spanStrLen = nbspReplacedStr.length();
+    }
+
     // Remove leading whitespace characters.
     const char *origSpanStr = spanStr;
     while (*spanStr != '\0')

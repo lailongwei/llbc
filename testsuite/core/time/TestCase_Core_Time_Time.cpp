@@ -58,6 +58,9 @@ int TestCase_Core_Time_Time::Run(int argc, char *argv[])
     WeekTest();
     std::cout << std::endl;
 
+    NBSPReplaceTest();
+    std::cout <<std::endl;
+
     std::cout << "Press any key to continue ... ..." << std::endl;
     getchar();
 
@@ -826,6 +829,23 @@ void TestCase_Core_Time_Time::WeekTest()
 
     std::cout << "- Begin time of week(beginIsSunday = true): " << now - now.GetOffsetTimeOfWeek(true) << std::endl;
     std::cout << "- Begin time of week(beginIsSunday = false): " << now - now.GetOffsetTimeOfWeek(false) << std::endl;
+}
+
+void TestCase_Core_Time_Time::NBSPReplaceTest()
+{
+    std::cout << "NBSP Strip test:" << std::endl;
+
+    const char *timeStr = "\xC2\xA0 2026-12-01\xC2\xA0 \xC2\xA0 08:00:00 \xC2\xA0 \xC2\xA0";
+    const LLBC_Time timeObj = LLBC_Time::FromTimeStr(timeStr);
+    std::cout << "- Original time str: " << timeStr << std::endl;
+    std::cout << "- Parsed time: " << timeObj << std::endl;
+    LLBC_Expect_EQ(timeObj, LLBC_Time::FromTimeStr("2026-12-01 08:00:00"));
+
+    const char *timeSpanStr = "\xC2\xA0 8 \xC2\xA0 09:10:11.121314\xC2\xA0";
+    const LLBC_TimeSpan timeSpanObj = LLBC_TimeSpan::FromSpanStr(timeSpanStr);
+    std::cout << "- Original time span str: " << timeSpanStr << std::endl;
+    std::cout << "- Parsed time span: " << timeSpanObj << std::endl;
+    LLBC_Expect_EQ(timeSpanObj, LLBC_TimeSpan::FromSpanStr("8 09:10:11.121314"));
 }
 
 void TestCase_Core_Time_Time::PrintTimeStruct(const LLBC_TimeStruct &ts)
