@@ -69,13 +69,13 @@ LLBC_TimerId LLBC_Timer::GetTimerId() const
 LLBC_TimeSpan LLBC_Timer::GetFirstPeriod() const
 {
     return _timerData ?
-        LLBC_TimeSpan::FromMillis(_timerData->firstPeriod) : LLBC_TimeSpan::zero;
+        LLBC_TimeSpan::FromMicros(_timerData->firstPeriod) : LLBC_TimeSpan::zero;
 }
 
 LLBC_TimeSpan LLBC_Timer::GetPeriod() const
 {
     return _timerData ?
-        LLBC_TimeSpan::FromMillis(_timerData->period) : LLBC_TimeSpan::zero;
+        LLBC_TimeSpan::FromMicros(_timerData->period) : LLBC_TimeSpan::zero;
 }
 
 size_t LLBC_Timer::GetTotalTriggerCount() const
@@ -101,7 +101,7 @@ const LLBC_Variant &LLBC_Timer::GetTimerData() const
 LLBC_Time LLBC_Timer::GetTimeoutTime() const
 {
     return _timerData ?
-        LLBC_Time::FromMillis(_timerData->handle) :
+        LLBC_Time::FromMicros(_timerData->handle) :
             LLBC_Time::utcBegin;
 }
 
@@ -131,15 +131,13 @@ int LLBC_Timer::Schedule(const LLBC_TimeSpan &firstPeriod,
         }
     }
 
-    const sint64 firstPeriodInMillis = MAX(0ll, firstPeriod.GetTotalMillis());
-    sint64 periodMillis = MAX(0ll, period.GetTotalMillis());
-    if (periodMillis == 0ll)
-        periodMillis = firstPeriodInMillis;
+    const sint64 firstPeriodInMicros = MAX(0ll, firstPeriod.GetTotalMicros());
+    const sint64 periodInMicros = period > LLBC_TimeSpan::zero ? period.GetTotalMicros() : firstPeriodInMicros;
 
     if (UNLIKELY(triggerCount == 0))
         triggerCount = 1;
 
-    return _scheduler->Schedule(this, firstPeriodInMillis, periodMillis, triggerCount);
+    return _scheduler->Schedule(this, firstPeriodInMicros, periodInMicros, triggerCount);
 }
 
 int LLBC_Timer::Cancel()
@@ -179,11 +177,11 @@ bool LLBC_Timer::IsHandlingCancel() const
 LLBC_String LLBC_Timer::ToString() const
 {
     return LLBC_String().format(
-        "LLBC_Timer(%llu, firstPeriod:%llu ms, period:%llu ms, "
+        "LLBC_Timer(%llu, firstPeriod:%lld us, period:%lld us, "
         "trigger:%zu/%lld, status:[scheduled:%s handlingTimeout:%s handlingCancel:%s])",
         GetTimerId(),
-        GetFirstPeriod().GetTotalMillis(),
-        GetPeriod().GetTotalMillis(),
+        GetFirstPeriod().GetTotalMicros(),
+        GetPeriod().GetTotalMicros(),
         GetTriggeredCount(),
         GetTotalTriggerCount() == static_cast<size_t>(LLBC_INFINITE) ?
             -1ll :
