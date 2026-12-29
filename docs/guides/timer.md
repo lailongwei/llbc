@@ -134,6 +134,28 @@ timer.SetTimeoutHandler([](LLBC_Timer *t) {
 timer.Schedule(LLBC_TimeSpan::oneSec);
 ```
 
+## 回调中销毁定时器或修改回调
+
+在超时回调或取消回调中，可以删除当前定时器，也可以通过 `SetTimeoutHandler()` /
+`SetCancelHandler()` 替换或清空回调。正在执行的回调对象及其按值捕获的数据会保留到
+本次调用结束，之后才被释放；新的回调从下一次触发生效。
+
+```cpp
+auto *t = new LLBC_Timer;
+t->SetTimeoutHandler([name = LLBC_String("once")](LLBC_Timer *timer) {
+    delete timer;
+    LLBC_PrintLn("%s done", name.c_str());  // 按值捕获的 name 仍然有效
+});
+t->Schedule(LLBC_TimeSpan::oneSec);
+```
+
+<div class="callout warning" markdown="1">
+- 删除定时器后不能再访问 `timer` 指针。
+- 回调中捕获的外部裸指针或引用，其指向对象的生命周期仍由业务保证。
+- 定时器析构过程中触发的取消回调里不能重新 `Schedule()`，此时会返回失败并设置 `LLBC_ERROR_ILLEGAL`。
+- `GetTimeoutHandler()` / `GetCancelHandler()` 返回的引用只应立即使用，不要在替换回调或销毁定时器后继续持有。
+</div>
+
 ## 查询定时器状态
 
 ```cpp
@@ -195,6 +217,7 @@ while (running) {
 
 - 头文件：`llbc/include/llbc/core/timer/Timer.h`、`llbc/include/llbc/core/timer/TimerScheduler.h`
 - 真实示例：`tests/func_test/comm/FuncTest_Comm_Timer.cpp`
+- 回调生命周期回归测试：`tests/unit_test/core/timer/UnitTest_Core_TimerHandler.cpp`
 - App 阶段定时器示例：`tests/func_test/app/FuncTest_App_AppTimer.cpp`
 - 快速上手示例（可跑）：`tests/example/core/Example_Core_Timer.cpp`
 

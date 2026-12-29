@@ -40,8 +40,8 @@ LLBC_Timer::LLBC_Timer(const LLBC_Delegate<void(LLBC_Timer *)> &timeoutDeleg,
 , _timerData(nullptr)
 
 , _data(nullptr)
-, _timeoutDeleg(timeoutDeleg)
-, _cancelDeleg(cancelDeleg ? new LLBC_Delegate<void(LLBC_Timer *)>(cancelDeleg) : nullptr)
+, _timeoutDeleg(timeoutDeleg ? new _Handler(timeoutDeleg) : nullptr)
+, _cancelDeleg(cancelDeleg ? new _Handler(cancelDeleg) : nullptr)
 {
 }
 
@@ -49,6 +49,7 @@ LLBC_Timer::~LLBC_Timer()
 {
     if (_timerData)
     {
+        _timerData->unStatus.status.isDestroying = true;
         Cancel();
         if (--_timerData->refCount == 0)
             delete _timerData;
@@ -58,7 +59,26 @@ LLBC_Timer::~LLBC_Timer()
         delete _data;
 
     if (_cancelDeleg)
-        delete _cancelDeleg;
+        _cancelDeleg->Release();
+    if (_timeoutDeleg)
+        _timeoutDeleg->Release();
+}
+
+void LLBC_Timer::_SetHandler(_Handler *&handler, const _Deleg &deleg)
+{
+    _Handler *oldHandler = handler;
+    if (oldHandler && oldHandler->refCount == 1 && deleg)
+    {
+        oldHandler->deleg = deleg;
+        return;
+    }
+
+    if (!oldHandler && !deleg)
+        return;
+
+    handler = deleg ? new _Handler(deleg) : nullptr;
+    if (oldHandler)
+        oldHandler->Release();
 }
 
 LLBC_TimerId LLBC_Timer::GetTimerId() const
@@ -116,9 +136,35 @@ int LLBC_Timer::Schedule(const LLBC_TimeSpan &firstPeriod,
     //     return LLBC_FAILED;
     // }
 
+    if (UNLIKELY(_timerData && _timerData->unStatus.status.isDestroying))
+    {
+        LLBC_SetLastError(LLBC_ERROR_ILLEGAL);
+        return LLBC_FAILED;
+    }
+
+    // Hold the active timer data to detect whether the timer is deleted in OnCancel().
+    LLBC_TimerData *oldData =
+        (_timerData && _timerData->unStatus.status.isScheduled) ? _timerData : nullptr;
+    if (oldData)
+        ++oldData->refCount;
+
     const int cancelRet = Cancel();
+    bool destroyed = false;
+    if (oldData)
+    {
+        destroyed = oldData->unStatus.status.isDestroying;
+        if (--oldData->refCount == 0)
+            delete oldData;
+    }
+
     if (UNLIKELY(cancelRet != LLBC_OK))
         return cancelRet;
+
+    if (UNLIKELY(destroyed))
+    {
+        LLBC_SetLastError(LLBC_ERROR_ILLEGAL);
+        return LLBC_FAILED;
+    }
 
     if (UNLIKELY(!_scheduler))
     {

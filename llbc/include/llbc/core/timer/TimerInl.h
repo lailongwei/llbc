@@ -25,23 +25,23 @@ __LLBC_NS_BEGIN
 
 inline const LLBC_Delegate<void(LLBC_Timer *)> &LLBC_Timer::GetTimeoutHandler() const
 {
-    return _timeoutDeleg;
+    return _timeoutDeleg ? _timeoutDeleg->deleg : _invalidCancelDeleg;
 }
 
 template <typename ObjType>
 void LLBC_Timer::SetTimeoutHandler(ObjType *obj, void (ObjType::*method)(LLBC_Timer *))
 {
-    _timeoutDeleg = LLBC_Delegate<void(LLBC_Timer *)>(obj, method);
+    SetTimeoutHandler(LLBC_Delegate<void(LLBC_Timer *)>(obj, method));
 }
 
 inline void LLBC_Timer::SetTimeoutHandler(const LLBC_Delegate<void(LLBC_Timer *)> &timeoutDeleg)
 {
-    _timeoutDeleg = timeoutDeleg;
+    _SetHandler(_timeoutDeleg, timeoutDeleg);
 }
 
 inline const LLBC_Delegate<void(LLBC_Timer *)> &LLBC_Timer::GetCancelHandler() const
 {
-    return _cancelDeleg ? *_cancelDeleg : _invalidCancelDeleg;
+    return _cancelDeleg ? _cancelDeleg->deleg : _invalidCancelDeleg;
 }
 
 template <typename ObjType>
@@ -52,29 +52,32 @@ void LLBC_Timer::SetCancelHandler(ObjType *obj, void (ObjType::*method)(LLBC_Tim
 
 inline void LLBC_Timer::SetCancelHandler(const LLBC_Delegate<void(LLBC_Timer *)> &cancelDeleg)
 {
-    if (cancelDeleg)
-    {
-        if (!_cancelDeleg)
-            _cancelDeleg = new LLBC_Delegate<void(LLBC_Timer *)>(cancelDeleg);
-        else
-            *_cancelDeleg = cancelDeleg;
-    }
-    else if (_cancelDeleg)
-    {
-        *_cancelDeleg = nullptr;
-    }
+    _SetHandler(_cancelDeleg, cancelDeleg);
 }
 
 inline void LLBC_Timer::OnTimeout()
 {
     if (LIKELY(_timeoutDeleg))
-        _timeoutDeleg(this);
+        _InvokeHandler(_timeoutDeleg);
 }
 
 inline void LLBC_Timer::OnCancel()
 {
-    if (_cancelDeleg && *_cancelDeleg)
-        (*_cancelDeleg)(this);
+    if (_cancelDeleg)
+        _InvokeHandler(_cancelDeleg);
+}
+
+inline void LLBC_Timer::_InvokeHandler(_Handler *handler)
+{
+    struct _HandlerGuard
+    {
+        explicit _HandlerGuard(_Handler *h): handler(h) { ++handler->refCount; }
+        ~_HandlerGuard() { handler->Release(); }
+
+        _Handler *handler;
+    } guard(handler);
+
+    handler->deleg(this);
 }
 
 inline int LLBC_Timer::Schedule(const LLBC_Time &firstTime,
