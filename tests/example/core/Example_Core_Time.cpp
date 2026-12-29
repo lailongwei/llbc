@@ -48,7 +48,7 @@ int Example_Core_Time::Run(int argc, char *argv[])
     LLBC_TimeSpan combined = LLBC_TimeSpan::FromHours(1, 2, 3); // 1h2m3s
     LLBC_PrintLn("oneDay: %s", oneDay.ToString().c_str());
     LLBC_PrintLn("halfHour: %s", halfHour.ToString().c_str());
-    LLBC_PrintLn("FromHours(1,2,3): %s, total seconds:%d",
+    LLBC_PrintLn("FromHours(1,2,3): %s, total seconds:%lld",
                  combined.ToString().c_str(), combined.GetTotalSeconds());
 
     // ========================= Arithmetic with Time and TimeSpan =========================

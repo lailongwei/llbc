@@ -65,7 +65,7 @@ public:
         static const LLBC_TimeSpan stopDurTime = LLBC_TimeSpan::FromSeconds(15);
         if (_begStopTime == LLBC_Time::utcBegin)
         {
-            LLBC_PrintLn("Service stopping[0/%d]...", stopDurTime.GetTotalSeconds());
+            LLBC_PrintLn("Service stopping[0/%lld]...", stopDurTime.GetTotalSeconds());
 
             _begStopTime = LLBC_Time::Now();
             LLBC_Sleep(1000);
@@ -78,7 +78,7 @@ public:
         const LLBC_TimeSpan costTime = LLBC_Time::Now() - _begStopTime;
         if (costTime < stopDurTime)
         {
-            LLBC_PrintLn("Service stoipping[%d/%d]",
+            LLBC_PrintLn("Service stoipping[%lld/%lld]",
                          costTime.GetTotalSeconds(), stopDurTime.GetTotalSeconds());
 
             LLBC_Sleep(1000);

@@ -156,11 +156,15 @@ ts.GetSeconds();  // 4
 ts.GetMillis();   // 5
 ts.GetMicros();   // 6
 
-// 总量（全部折算）
-ts.GetTotalHours();    // int
-ts.GetTotalSeconds();  // int
-ts.GetTotalMillis();   // sint64
-ts.GetTotalMicros();   // sint64
+// 总量（全部折算，支持泛型返回类型，如 double / float / sint64 / int）
+ts.GetTotalDays();             // int（默认）
+ts.GetTotalHours();            // sint64（默认）
+ts.GetTotalMinutes();          // sint64（默认）
+ts.GetTotalSeconds();          // sint64（默认）
+ts.GetTotalMillis();           // sint64（默认）
+ts.GetTotalMicros();           // sint64（默认）
+ts.GetTotalMillis<double>();   // double（保留小数精度）
+ts.GetTotalSeconds<double>();  // double（保留小数精度）
 ```
 
 ---

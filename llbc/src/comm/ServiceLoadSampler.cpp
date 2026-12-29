@@ -69,8 +69,9 @@ void __LLBC_ServiceLoadSampler::Init(const LLBC_TimeSpan &loadSampleTime)
     if (loadSampleTime.GetTotalSeconds() <= 0)
         return;
 
-    const int sampleSeconds = std::min(loadSampleTime.GetTotalSeconds(),
-                                       LLBC_CFG_COMM_MAX_SERVICE_LOAD_SAMPLE_TIME);
+    const int sampleSeconds = static_cast<int>(
+        std::min<sint64>(loadSampleTime.GetTotalSeconds(),
+                         LLBC_CFG_COMM_MAX_SERVICE_LOAD_SAMPLE_TIME));
     const size_t sampleCount = static_cast<size_t>(
         (sampleSeconds + LLBC_CFG_COMM_SERVICE_LOAD_SAMPLE_INTERVAL - 1) /
         LLBC_CFG_COMM_SERVICE_LOAD_SAMPLE_INTERVAL);

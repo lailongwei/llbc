@@ -162,34 +162,55 @@ constexpr int LLBC_TimeSpan::GetMicros() const
     return static_cast<int>(_span % LLBC_TimeConst::numOfMicrosPerMillisecond);
 }
 
-constexpr int LLBC_TimeSpan::GetTotalDays() const
+template <typename _Ret, typename>
+constexpr _Ret LLBC_TimeSpan::GetTotalDays() const
 {
-    return static_cast<int>(_span / LLBC_TimeConst::numOfMicrosPerDay);
+    if constexpr (std::is_floating_point_v<_Ret>)
+        return static_cast<_Ret>(_span) / static_cast<_Ret>(LLBC_TimeConst::numOfMicrosPerDay);
+    else
+        return static_cast<_Ret>(_span / LLBC_TimeConst::numOfMicrosPerDay);
 }
 
-constexpr int LLBC_TimeSpan::GetTotalHours() const
+template <typename _Ret, typename>
+constexpr _Ret LLBC_TimeSpan::GetTotalHours() const
 {
-    return static_cast<int>(_span / LLBC_TimeConst::numOfMicrosPerHour);
+    if constexpr (std::is_floating_point_v<_Ret>)
+        return static_cast<_Ret>(_span) / static_cast<_Ret>(LLBC_TimeConst::numOfMicrosPerHour);
+    else
+        return static_cast<_Ret>(_span / LLBC_TimeConst::numOfMicrosPerHour);
 }
 
-constexpr int LLBC_TimeSpan::GetTotalMinutes() const
+template <typename _Ret, typename>
+constexpr _Ret LLBC_TimeSpan::GetTotalMinutes() const
 {
-    return static_cast<int>(_span / LLBC_TimeConst::numOfMicrosPerMinute);
+    if constexpr (std::is_floating_point_v<_Ret>)
+        return static_cast<_Ret>(_span) / static_cast<_Ret>(LLBC_TimeConst::numOfMicrosPerMinute);
+    else
+        return static_cast<_Ret>(_span / LLBC_TimeConst::numOfMicrosPerMinute);
 }
 
-constexpr int LLBC_TimeSpan::GetTotalSeconds() const
+template <typename _Ret, typename>
+constexpr _Ret LLBC_TimeSpan::GetTotalSeconds() const
 {
-    return static_cast<int>(_span / LLBC_TimeConst::numOfMicrosPerSecond);
+    if constexpr (std::is_floating_point_v<_Ret>)
+        return static_cast<_Ret>(_span) / static_cast<_Ret>(LLBC_TimeConst::numOfMicrosPerSecond);
+    else
+        return static_cast<_Ret>(_span / LLBC_TimeConst::numOfMicrosPerSecond);
 }
 
-constexpr sint64 LLBC_TimeSpan::GetTotalMillis() const
+template <typename _Ret, typename>
+constexpr _Ret LLBC_TimeSpan::GetTotalMillis() const
 {
-    return static_cast<sint64>(_span / LLBC_TimeConst::numOfMicrosPerMillisecond);
+    if constexpr (std::is_floating_point_v<_Ret>)
+        return static_cast<_Ret>(_span) / static_cast<_Ret>(LLBC_TimeConst::numOfMicrosPerMillisecond);
+    else
+        return static_cast<_Ret>(_span / LLBC_TimeConst::numOfMicrosPerMillisecond);
 }
 
-constexpr sint64 LLBC_TimeSpan::GetTotalMicros() const
+template <typename _Ret, typename>
+constexpr _Ret LLBC_TimeSpan::GetTotalMicros() const
 {
-    return _span;
+    return static_cast<_Ret>(_span);
 }
 
 constexpr LLBC_TimeSpan LLBC_TimeSpan::AddDays(int days) const
@@ -247,17 +268,32 @@ constexpr LLBC_TimeSpan LLBC_TimeSpan::operator*(double scale) const
 
 constexpr LLBC_TimeSpan LLBC_TimeSpan::operator/(double scale) const
 {
-    return LLBC_TimeSpan(static_cast<sint64>(_span / scale));
+    if (UNLIKELY(!(scale < -std::numeric_limits<double>::epsilon() ||
+                   scale > std::numeric_limits<double>::epsilon())))
+        return LLBC_TimeSpan();
+
+    const double result = static_cast<double>(_span) / scale;
+    constexpr double maxSint64PlusOne = 9223372036854775808.0; // 2^63, exact in IEEE-754 double.
+    constexpr double minSint64 = -9223372036854775808.0;       // -2^63, exact in IEEE-754 double.
+    if (UNLIKELY(result >= maxSint64PlusOne))
+        return LLBC_TimeSpan((std::numeric_limits<sint64>::max)());
+    if (UNLIKELY(result <= minSint64))
+        return LLBC_TimeSpan((std::numeric_limits<sint64>::min)());
+
+    return LLBC_TimeSpan(static_cast<sint64>(result));
 }
 
 constexpr LLBC_TimeSpan LLBC_TimeSpan::operator%(sint64 span) const
 {
+    if (UNLIKELY(span == 0 || (_span == (std::numeric_limits<sint64>::min)() && span == -1)))
+        return LLBC_TimeSpan();
+
     return LLBC_TimeSpan(_span % span);
 }
 
 constexpr LLBC_TimeSpan LLBC_TimeSpan::operator%(const LLBC_TimeSpan &span) const
 {
-    return LLBC_TimeSpan(_span % span._span);
+    return *this % span._span;
 }
 
 inline LLBC_TimeSpan &LLBC_TimeSpan::operator+=(const LLBC_TimeSpan &span)
@@ -280,19 +316,19 @@ inline LLBC_TimeSpan &LLBC_TimeSpan::operator*=(double scale)
 
 inline LLBC_TimeSpan &LLBC_TimeSpan::operator/=(double scale)
 {
-    _span = static_cast<sint64>(_span / scale);
+    *this = *this / scale;
     return *this;
 }
 
 inline LLBC_TimeSpan &LLBC_TimeSpan::operator%=(sint64 span)
 {
-    _span %= span;
+    *this = *this % span;
     return *this;
 }
 
 inline LLBC_TimeSpan &LLBC_TimeSpan::operator%=(const LLBC_TimeSpan &span)
 {
-    _span %= span._span;
+    *this = *this % span._span;
     return *this;
 }
 
@@ -328,8 +364,26 @@ constexpr bool LLBC_TimeSpan::operator>=(const LLBC_TimeSpan &span) const
 
 inline LLBC_String LLBC_TimeSpan::ToString() const
 {
-    return LLBC_String().format("%02d %02d:%02d:%02d.%06d", 
-    GetDays(), GetHours(), GetMinutes(), GetSeconds(), GetMillis() * 1000 + GetMicros());
+    const bool isNegative = _span < 0;
+    const uint64 absSpan = isNegative ?
+        (static_cast<uint64>(-(_span + 1)) + 1ULL) : static_cast<uint64>(_span);
+
+    const uint64 days = absSpan / static_cast<uint64>(LLBC_TimeConst::numOfMicrosPerDay);
+    const uint64 dayRem = absSpan % static_cast<uint64>(LLBC_TimeConst::numOfMicrosPerDay);
+    const uint32 dayRemSecs = static_cast<uint32>(dayRem / static_cast<uint64>(LLBC_TimeConst::numOfMicrosPerSecond));
+    const uint32 micros = static_cast<uint32>(dayRem % static_cast<uint64>(LLBC_TimeConst::numOfMicrosPerSecond));
+    const uint32 hours = dayRemSecs / static_cast<uint32>(LLBC_TimeConst::numOfSecondsPerHour);
+    const uint32 minutes = (dayRemSecs % static_cast<uint32>(LLBC_TimeConst::numOfSecondsPerHour)) /
+        static_cast<uint32>(LLBC_TimeConst::numOfSecondsPerMinute);
+    const uint32 seconds = dayRemSecs % static_cast<uint32>(LLBC_TimeConst::numOfSecondsPerMinute);
+
+    return LLBC_String().format("%s%02u %02u:%02u:%02u.%06u",
+                                isNegative ? "-" : "",
+                                static_cast<unsigned int>(days),
+                                static_cast<unsigned int>(hours),
+                                static_cast<unsigned int>(minutes),
+                                static_cast<unsigned int>(seconds),
+                                static_cast<unsigned int>(micros));
 }
 
 inline void LLBC_TimeSpan::Serialize(LLBC_Stream &stream) const
