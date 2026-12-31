@@ -75,6 +75,21 @@ timer.Cancel();
 `period` 传 `LLBC_TimeSpan::zero` 时，实际周期等于 `firstPeriod`。
 </div>
 
+## 时间精度
+
+`LLBC_Timer` 与 `LLBC_TimeSpan` 都以微秒为最小时间单位。首次延迟、重复周期和
+预期超时时间均保留微秒部分。例如，`12:00:30.123456` 距下一整分钟还有
+`29.876544` 秒，不会再因截断到毫秒而把超时时间算成 `12:00:59.999`。
+
+```cpp
+timer.Schedule(LLBC_TimeSpan::FromMicros(1500), LLBC_TimeSpan::FromMicros(500));
+timer.GetFirstPeriod().GetTotalMicros();  // 1500
+timer.GetPeriod().GetTotalMicros();       // 500，不会被当作零值而沿用首次延迟
+```
+
+`LLBC_Timer::ToString()` 中的 `firstPeriod` 和 `period` 改用微秒（`us`）显示。
+长定时器取消阈值 `LLBC_CFG_CORE_TIMER_LONG_TIMEOUT_TIME` 的配置单位仍为毫秒。
+
 ## 单次定时器
 
 设置 `triggerCount = 1` 可实现"延迟执行一次"语义，触发后定时器自动停止调度：
@@ -165,8 +180,9 @@ timer.SetTimeoutHandler([](LLBC_Timer *t) {
 
 `LLBC_TimerScheduler::Update()` 是定时器的驱动入口；
 `LLBC_Service` 在每一帧的固定位置调用该函数，
-因此 **在 Service 逻辑线程内构造的定时器无需任何额外配置**，
-其精度取决于 Service FPS（默认 60）。
+因此 **在 Service 逻辑线程内构造的定时器无需任何额外配置**。
+微秒精度指预期超时时间的计算精度，不保证回调能在该时刻执行。例如，Service 以
+200 FPS 运行时，每帧约 5 ms，即使周期为 500 µs，也不会在一帧内补发多次回调。
 
 ```cpp
 // Service 逻辑线程外（如自定义线程）：需手动推进调度器
@@ -194,6 +210,7 @@ while (running) {
 ## 参照
 
 - 头文件：`llbc/include/llbc/core/timer/Timer.h`、`llbc/include/llbc/core/timer/TimerScheduler.h`
+- 精度回归测试：`tests/unit_test/core/timer/UnitTest_Core_Timer.cpp`
 - 真实示例：`tests/func_test/comm/FuncTest_Comm_Timer.cpp`
 - App 阶段定时器示例：`tests/func_test/app/FuncTest_App_AppTimer.cpp`
 - 快速上手示例（可跑）：`tests/example/core/Example_Core_Timer.cpp`

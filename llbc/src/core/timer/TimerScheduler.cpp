@@ -24,12 +24,25 @@
 
 #include "llbc/core/os/OS_Time.h"
 #include "llbc/core/os/OS_Atomic.h"
+#include "llbc/core/time/TimeConst.h"
 
 #include "llbc/core/timer/Timer.h"
 #include "llbc/core/timer/TimerData.h"
 #include "llbc/core/timer/TimerScheduler.h"
 
+#include <limits>
+
 __LLBC_NS_BEGIN
+
+namespace
+{
+// A non-negative span can fit in microseconds even when its absolute deadline cannot.
+inline sint64 CalcDeadline(sint64 now, sint64 delay)
+{
+    constexpr sint64 maxTime = (std::numeric_limits<sint64>::max)();
+    return now > maxTime - delay ? maxTime : now + delay;
+}
+}
 
 sint64 LLBC_TimerScheduler::_maxTimerId = 1;
 
@@ -73,7 +86,7 @@ void LLBC_TimerScheduler::Update()
     if (_enabled == false || _heap.empty())
         return;
 
-    const sint64 now = LLBC_GetMilliseconds();
+    const sint64 now = LLBC_GetMicroseconds();
     do
     {
         // Get top timerData, if not timeout, break.
@@ -123,8 +136,8 @@ void LLBC_TimerScheduler::Update()
         // Reschedule or try delete timerData.
         if (reSchedule)
         {
-            sint64 delay = (data->period != 0) ? (now - data->handle) % data->period : 0;
-            data->handle = now + data->period - delay;
+            const sint64 delay = (data->period != 0) ? (now - data->handle) % data->period : 0;
+            data->handle = CalcDeadline(now, data->period - delay);
             _heap.push(data);
         }
         else
@@ -173,7 +186,7 @@ int LLBC_TimerScheduler::Schedule(LLBC_Timer *timer,
     }
 
     auto *data = new LLBC_TimerData;
-    data->handle = LLBC_GetMilliseconds() + firstPeriod;
+    data->handle = CalcDeadline(LLBC_GetMicroseconds(), firstPeriod);
     data->timerId = static_cast <LLBC_TimerId>(LLBC_AtomicFetchAndAdd(&_maxTimerId, 1));
     data->firstPeriod = firstPeriod;
     data->period = period;
@@ -215,8 +228,9 @@ int LLBC_TimerScheduler::Cancel(LLBC_Timer *timer)
     if (data->unStatus.status.isHandlingTimeout)
         return LLBC_OK;
 
-    if (!_cancelingAll &&
-        data->handle - LLBC_GetMilliseconds() >= LLBC_CFG_CORE_TIMER_LONG_TIMEOUT_TIME)
+    constexpr sint64 longTimeoutInMicros =
+        LLBC_CFG_CORE_TIMER_LONG_TIMEOUT_TIME * LLBC_TimeConst::numOfMicrosPerMillisecond;
+    if (!_cancelingAll && data->handle - LLBC_GetMicroseconds() >= longTimeoutInMicros)
     {
         _heap.erase(data, true);
         if (--data->refCount == 0)

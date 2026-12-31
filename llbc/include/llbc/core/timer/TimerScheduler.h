@@ -99,8 +99,8 @@ private:
     /**
      * Schedule timer.
      * @param[in] timer        - timer object.
-     * @param[in] firstPeriod  - first period time, in milli-seconds.
-     * @param[in] period       - period time, in milli-seconds.
+     * @param[in] firstPeriod  - first period time, in micro-seconds.
+     * @param[in] period       - period time, in micro-seconds.
      * @param[in] triggerCount - trigger count.
      * @return int - return 0 if success, otherwise return -1.
      */
