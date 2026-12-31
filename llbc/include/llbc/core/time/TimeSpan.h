@@ -151,12 +151,28 @@ public:
     constexpr int GetMillis() const;
     constexpr int GetMicros() const;
 
-    constexpr int GetTotalDays() const;
-    constexpr int GetTotalHours() const;
-    constexpr int GetTotalMinutes() const;
-    constexpr int GetTotalSeconds() const;
-    constexpr sint64 GetTotalMillis() const;
-    constexpr sint64 GetTotalMicros() const;
+    /**
+     * Get total days/hours/minutes/seconds/milli-seconds/micro-seconds.
+     * @return _Ret - the total time span value in the specified arithmetic type.
+     */
+    template <typename _Ret = int,
+              typename = std::enable_if_t<std::is_arithmetic_v<_Ret> && !std::is_same_v<std::remove_cv_t<_Ret>, bool>>>
+    constexpr _Ret GetTotalDays() const;
+    template <typename _Ret = sint64,
+              typename = std::enable_if_t<std::is_arithmetic_v<_Ret> && !std::is_same_v<std::remove_cv_t<_Ret>, bool>>>
+    constexpr _Ret GetTotalHours() const;
+    template <typename _Ret = sint64,
+              typename = std::enable_if_t<std::is_arithmetic_v<_Ret> && !std::is_same_v<std::remove_cv_t<_Ret>, bool>>>
+    constexpr _Ret GetTotalMinutes() const;
+    template <typename _Ret = sint64,
+              typename = std::enable_if_t<std::is_arithmetic_v<_Ret> && !std::is_same_v<std::remove_cv_t<_Ret>, bool>>>
+    constexpr _Ret GetTotalSeconds() const;
+    template <typename _Ret = sint64,
+              typename = std::enable_if_t<std::is_arithmetic_v<_Ret> && !std::is_same_v<std::remove_cv_t<_Ret>, bool>>>
+    constexpr _Ret GetTotalMillis() const;
+    template <typename _Ret = sint64,
+              typename = std::enable_if_t<std::is_arithmetic_v<_Ret> && !std::is_same_v<std::remove_cv_t<_Ret>, bool>>>
+    constexpr _Ret GetTotalMicros() const;
 
     constexpr LLBC_TimeSpan AddDays(int days) const;
     constexpr LLBC_TimeSpan AddHours(int hours) const;

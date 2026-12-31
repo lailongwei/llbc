@@ -238,7 +238,7 @@ inline int LLBC_Time::GetCrossedHours(const LLBC_Time &from,
                                       const LLBC_Time &to,
                                       const LLBC_TimeSpan &timeOfHour)
 {
-    return GetCrossedCycles(from, to, LLBC_TimeSpan::oneHour, timeOfHour).GetTotalHours();
+    return GetCrossedCycles(from, to, LLBC_TimeSpan::oneHour, timeOfHour).GetTotalHours<int>();
 }
 
 inline int LLBC_Time::GetCrossedDays(const LLBC_Time &from, 

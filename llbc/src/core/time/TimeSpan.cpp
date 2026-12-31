@@ -56,7 +56,18 @@ const LLBC_TimeSpan LLBC_TimeSpan::negOneWeek = LLBC_TimeSpan::FromDays(-7);
     {                                                                       \
         memcpy(numFmtBuf, partStr, partLen);                                \
         numFmtBuf[partLen] = '\0';                                          \
-        _span += atoi(numFmtBuf) * spanFactor;                              \
+        const int partVal = atoi(numFmtBuf);                                \
+        if (UNLIKELY(isNegative && partVal < 0))                            \
+        {                                                                   \
+            _span = 0;                                                      \
+            return;                                                         \
+        }                                                                   \
+        const sint64 partSpan = static_cast<sint64>(partVal) *              \
+            static_cast<sint64>(spanFactor);                                \
+        if (isNegative)                                                     \
+            _span -= partSpan;                                              \
+        else                                                                \
+            _span += partSpan;                                              \
     }                                                                       \
 
 LLBC_TimeSpan::LLBC_TimeSpan(const char *spanStr,
@@ -65,7 +76,7 @@ LLBC_TimeSpan::LLBC_TimeSpan(const char *spanStr,
 : _span(0)
 {
     // Time span string format:
-    // - [DD ][[HH:]MM:]SS[.micro_sec]
+    // - [+-][DD ][[HH:]MM:]SS[.micro_sec]
     //
     // eg:
     //                   DD       HH       MM   SS   micro_sec
@@ -97,6 +108,18 @@ LLBC_TimeSpan::LLBC_TimeSpan(const char *spanStr,
     while (spanStrEnd != spanStr && LLBC_IsSpace(*spanStrEnd))
         --spanStrEnd;
     ++spanStrEnd;
+
+    // Parse optional leading sign.
+    bool isNegative = false;
+    if (*spanStr == '-' || *spanStr == '+')
+    {
+        isNegative = (*spanStr == '-');
+        ++spanStr;
+        while (spanStr != spanStrEnd && LLBC_IsSpace(*spanStr))
+            ++spanStr;
+        if (spanStr == spanStrEnd || *spanStr == '-' || *spanStr == '+')
+            return;
+    }
 
     // Parse time span string.
     // - Parse <DD> part.
