@@ -225,12 +225,30 @@ private:
     LLBC_DISABLE_ASSIGNMENT(LLBC_Timer);
 
 private:
+    typedef LLBC_Delegate<void(LLBC_Timer *)> _Deleg;
+
+    /**
+     * Ref-counted handler holder, keeps a running handler alive after the timer is deleted or the handler is replaced.
+     */
+    struct _Handler
+    {
+        explicit _Handler(const _Deleg &deleg): deleg(deleg), refCount(1) {  }
+
+        void Release() { if (--refCount == 0) delete this; }
+
+        _Deleg deleg;
+        uint32 refCount;
+    };
+
+    static void _SetHandler(_Handler *&handler, const _Deleg &deleg);
+    void _InvokeHandler(_Handler *handler);
+
     LLBC_TimerScheduler *_scheduler;
     LLBC_TimerData *_timerData;
 
     LLBC_Variant *_data;
-    LLBC_Delegate<void(LLBC_Timer *)> _timeoutDeleg;
-    LLBC_Delegate<void(LLBC_Timer *)> *_cancelDeleg;
+    _Handler *_timeoutDeleg;
+    _Handler *_cancelDeleg;
 
     static const LLBC_Delegate<void(LLBC_Timer *)> _invalidCancelDeleg;
 };

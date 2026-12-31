@@ -67,9 +67,11 @@ struct LLBC_HIDDEN LLBC_TimerData
             uint8 isHandlingTimeout:1;
             // Handling cancel status.
             uint8 isHandlingCancel:1;
+            // Timer destroying status.
+            uint8 isDestroying:1;
 
             // Unused status.
-            uint8 unused:5;
+            uint8 unused:4;
         } status;
     } unStatus;
 

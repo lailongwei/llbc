@@ -185,6 +185,8 @@ int LLBC_TimerScheduler::Schedule(LLBC_Timer *timer,
 
     if (timer->_timerData)
     {
+        // Drop a registration created in OnCancel() while this Schedule() was cancelling the previous one.
+        timer->_timerData->unStatus.status.isScheduled = false;
         if (--timer->_timerData->refCount == 0)
             delete timer->_timerData;
     }
@@ -219,11 +221,9 @@ int LLBC_TimerScheduler::Cancel(LLBC_Timer *timer)
         data->handle - LLBC_GetMilliseconds() >= LLBC_CFG_CORE_TIMER_LONG_TIMEOUT_TIME)
     {
         _heap.erase(data, true);
+        // <timer> may have been deleted or rescheduled in OnCancel(), do not touch it here.
         if (--data->refCount == 0)
-        {
             delete data;
-            timer->_timerData = nullptr;
-        }
     }
 
     return LLBC_OK;
